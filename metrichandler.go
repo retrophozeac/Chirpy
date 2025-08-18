@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"net/http"
+
+	_ "github.com/lib/pq"
 )
 
 func (cfg *apiConfig) middlewareMetricsInc(next http.Handler) http.Handler {

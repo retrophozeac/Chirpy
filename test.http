@@ -1,3 +1,8 @@
-POST http://localhost:8080/api/validate_chirp 
+POST http://localhost:8080/api/chiprs
 Content-Type: application/json
+
+{
+    "user_id":"f4721e90-bc35-44e4-ac35-8b23c5767ac9",
+    "body":"Hello World!"
+}
 
