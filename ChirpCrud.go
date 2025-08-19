@@ -7,19 +7,28 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/retrophozeac/chirpy/internal/auth"
 	"github.com/retrophozeac/chirpy/internal/database"
 )
 
 func (cfg *apiConfig) createChirp(w http.ResponseWriter, r *http.Request) {
 	type parameters struct {
-		Body   string    `json:"body"`
-		UserId uuid.UUID `json:"user_id"`
+		Body string `json:"body"`
+	}
+	token, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, "Invalid token", err)
+		return
+	}
+	user_id, err := auth.ValidateJWT(token, cfg.jwt)
+	if err != nil {
+		respondWithError(w, http.StatusUnauthorized, "Invalid token", err)
 	}
 	decoder := json.NewDecoder(r.Body)
 	params := parameters{}
-	err := decoder.Decode(&params)
+	err1 := decoder.Decode(&params)
 
-	if err != nil {
+	if err1 != nil {
 		log.Printf("Error decoding parameters: %s", err)
 		respondWithError(w, http.StatusInternalServerError, "Couldn't decode parameters", err)
 		return
@@ -37,7 +46,7 @@ func (cfg *apiConfig) createChirp(w http.ResponseWriter, r *http.Request) {
 	cleaned := getCleanedBody(params.Body, badWords)
 	arg := database.CreateChirpParams{
 		Body:   cleaned,
-		UserID: params.UserId,
+		UserID: user_id,
 	}
 	chirp, err := cfg.db.CreateChirp(r.Context(), arg)
 	if err != nil {

@@ -4,11 +4,15 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+
+	"github.com/retrophozeac/chirpy/internal/auth"
+	"github.com/retrophozeac/chirpy/internal/database"
 )
 
 func (cfg *apiConfig) createUser(w http.ResponseWriter, r *http.Request) {
 	type parameters struct {
-		Email string `json:"email"`
+		Email    string `json:"email"`
+		Password string `json:"password"`
 	}
 	decoder := json.NewDecoder(r.Body)
 	params := parameters{}
@@ -18,7 +22,15 @@ func (cfg *apiConfig) createUser(w http.ResponseWriter, r *http.Request) {
 		respondWithError(w, http.StatusInternalServerError, "Couldn't decode parameters", err)
 		return
 	}
-	user, err := cfg.db.CreateUser(r.Context(), params.Email)
+	hashed_password, err := auth.HashPassword(params.Password)
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Error hashing password", err)
+	}
+	createUserParams := database.CreateUserParams{
+		Email:          params.Email,
+		HashedPassword: hashed_password,
+	}
+	user, err := cfg.db.CreateUser(r.Context(), createUserParams)
 	userJson := User{
 		ID:        user.ID,
 		CreatedAt: user.CreatedAt,
@@ -47,5 +59,61 @@ func (cfg *apiConfig) deleteUsers(w http.ResponseWriter, r *http.Request) {
 	respondWithJSON(w, http.StatusOK, returnVals{
 		Message: "Deleted all Users",
 	})
+
+}
+
+func (cfg *apiConfig) loginUser(w http.ResponseWriter, r *http.Request) {
+	type parameters struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+	decoder := json.NewDecoder(r.Body)
+	params := parameters{}
+	err := decoder.Decode(&params)
+	if err != nil {
+		log.Printf("Error decoding parameters: %s", err)
+		respondWithError(w, http.StatusInternalServerError, "Couldn't decode parameters", err)
+		return
+	}
+	user, err := cfg.db.GetUser(r.Context(), params.Email)
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, "User not found", err)
+	}
+	err1 := auth.CheckPasswordHash(params.Password, user.HashedPassword)
+	if err1 != nil {
+		respondWithError(w, http.StatusUnauthorized, "Wrong Password", err)
+	}
+
+	accessToken, err := auth.MakeJWT(
+		user.ID,
+		cfg.jwt,
+	)
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couldn't create access JWT", err)
+		return
+	}
+	refresh_token, err := auth.MakeRefreshToken()
+	if err != nil {
+		respondWithError(w, http.StatusInternalServerError, "Error creating Refresh token", err)
+	}
+	createRefreshParams := database.CreateRefreshTokenParams{
+		Token:  refresh_token,
+		UserID: user.ID,
+	}
+	err2 := cfg.db.CreateRefreshToken(r.Context(), createRefreshParams)
+
+	if err2 != nil {
+		respondWithError(w, http.StatusInternalServerError, "Error saving Refresh token", err)
+	}
+
+	userJson := User{
+		ID:           user.ID,
+		CreatedAt:    user.CreatedAt,
+		UpdatedAt:    user.UpdatedAt,
+		Email:        user.Email,
+		Token:        accessToken,
+		RefreshToken: refresh_token,
+	}
+	respondWithJSON(w, http.StatusOK, userJson)
 
 }
