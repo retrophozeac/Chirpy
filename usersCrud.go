@@ -117,3 +117,50 @@ func (cfg *apiConfig) loginUser(w http.ResponseWriter, r *http.Request) {
 	respondWithJSON(w, http.StatusOK, userJson)
 
 }
+
+func (cfg *apiConfig) UpdateEmailPassword(w http.ResponseWriter, r *http.Request) {
+	accessToken, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		respondWithError(w, http.StatusUnauthorized, "Invalid access token", err)
+		return
+	}
+	type parameters struct {
+		UpdateEmail    string `json:"email"`
+		UpdatePassword string `json:"password"`
+	}
+	decoder := json.NewDecoder(r.Body)
+	params := parameters{}
+	err2 := decoder.Decode(&params)
+	if err2 != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couldn't decode parameters", err2)
+		return
+	}
+	hashed_password, err3 := auth.HashPassword(params.UpdatePassword)
+	if err3 != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couldn't hash Password", err3)
+		return
+	}
+	user_id, err1 := auth.ValidateJWT(accessToken, cfg.jwt)
+	if err1 != nil {
+		respondWithError(w, http.StatusUnauthorized, "Invalid token", err1)
+		return
+	}
+	updateUserParams := database.UpdateEmailPasswordParams{
+		Email:          params.UpdateEmail,
+		HashedPassword: hashed_password,
+		ID:             user_id,
+	}
+	user, err4 := cfg.db.UpdateEmailPassword(r.Context(), updateUserParams)
+	if err4 != nil {
+		respondWithError(w, http.StatusInternalServerError, "couldn't update user", err4)
+		return
+	}
+	userJson := User{
+		ID:        user.ID,
+		CreatedAt: user.CreatedAt,
+		UpdatedAt: user.UpdatedAt,
+		Email:     user.Email,
+	}
+	respondWithJSON(w, http.StatusOK, userJson)
+
+}

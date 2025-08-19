@@ -114,3 +114,40 @@ func (cfg *apiConfig) getChirp(w http.ResponseWriter, r *http.Request) {
 	respondWithJSON(w, http.StatusOK, chirpResponse)
 
 }
+
+func (cfg *apiConfig) DeleteChirp(w http.ResponseWriter, r *http.Request) {
+	chirp_id := r.PathValue("chirpID")
+	chirp_id_uuid, err := uuid.Parse(chirp_id)
+	if err != nil {
+		respondWithError(w, http.StatusBadRequest, "Invalid chirp ID", err)
+		return
+	}
+	token, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		respondWithError(w, http.StatusUnauthorized, "Invalid token", err)
+		return
+	}
+	user_id, err := auth.ValidateJWT(token, cfg.jwt)
+	if err != nil {
+		respondWithError(w, http.StatusUnauthorized, "Invalid token", err)
+		return
+	}
+	chirp, err := cfg.db.GetChirp(r.Context(), chirp_id_uuid)
+	if err != nil {
+		respondWithError(w, http.StatusNotFound, "Chirp not found", err)
+		return
+	}
+	if chirp.UserID != user_id {
+		respondWithError(w, http.StatusForbidden, "Forbidden", err)
+		return
+	}
+	deleteChirpParams := database.DeleteChirpParams{
+		UserID: user_id,
+		ID:     chirp_id_uuid,
+	}
+	err1 := cfg.db.DeleteChirp(r.Context(), deleteChirpParams)
+	if err1 != nil {
+		respondWithError(w, http.StatusInternalServerError, "error deleting chirp", err1)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
