@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 
+	"github.com/google/uuid"
 	"github.com/retrophozeac/chirpy/internal/auth"
 	"github.com/retrophozeac/chirpy/internal/database"
 )
@@ -32,10 +33,11 @@ func (cfg *apiConfig) createUser(w http.ResponseWriter, r *http.Request) {
 	}
 	user, err := cfg.db.CreateUser(r.Context(), createUserParams)
 	userJson := User{
-		ID:        user.ID,
-		CreatedAt: user.CreatedAt,
-		UpdatedAt: user.UpdatedAt,
-		Email:     user.Email,
+		ID:          user.ID,
+		CreatedAt:   user.CreatedAt,
+		UpdatedAt:   user.UpdatedAt,
+		Email:       user.Email,
+		IsChirpyRed: user.IsChirpyRed,
 	}
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Could not add user", err)
@@ -113,6 +115,7 @@ func (cfg *apiConfig) loginUser(w http.ResponseWriter, r *http.Request) {
 		Email:        user.Email,
 		Token:        accessToken,
 		RefreshToken: refresh_token,
+		IsChirpyRed:  user.IsChirpyRed,
 	}
 	respondWithJSON(w, http.StatusOK, userJson)
 
@@ -156,11 +159,48 @@ func (cfg *apiConfig) UpdateEmailPassword(w http.ResponseWriter, r *http.Request
 		return
 	}
 	userJson := User{
-		ID:        user.ID,
-		CreatedAt: user.CreatedAt,
-		UpdatedAt: user.UpdatedAt,
-		Email:     user.Email,
+		ID:          user.ID,
+		CreatedAt:   user.CreatedAt,
+		UpdatedAt:   user.UpdatedAt,
+		Email:       user.Email,
+		IsChirpyRed: user.IsChirpyRed,
 	}
 	respondWithJSON(w, http.StatusOK, userJson)
+
+}
+
+func (cfg *apiConfig) UpdateChirpyRed(w http.ResponseWriter, r *http.Request) {
+	ApiKey, err := auth.GetPolkaAPIKey(r.Header)
+	if ApiKey != cfg.polkApiKey {
+		respondWithError(w, http.StatusUnauthorized, "Wrong api key", err)
+	}
+	type parameters struct {
+		Event string `json:"event"`
+		Data  struct {
+			UserID string `json:"user_id"`
+		} `json:"data"`
+	}
+	decoder := json.NewDecoder(r.Body)
+	params := parameters{}
+	err2 := decoder.Decode(&params)
+	if err2 != nil {
+		respondWithError(w, http.StatusInternalServerError, "Couldn't decode parameters", err2)
+		return
+	}
+	if params.Event != "user.upgraded" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	uuid_user_id, err := uuid.Parse(params.Data.UserID)
+	if err != nil {
+		respondWithError(w, http.StatusNotFound, "bad user_id", err)
+		return
+	}
+	err3 := cfg.db.UpdateChirpyRed(r.Context(), uuid_user_id)
+	if err3 != nil {
+		respondWithError(w, http.StatusNotFound, "user not found", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 
 }

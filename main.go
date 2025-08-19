@@ -20,6 +20,7 @@ type apiConfig struct {
 	db             *database.Queries
 	platform       string
 	jwt            string
+	polkApiKey     string
 }
 
 func main() {
@@ -27,6 +28,7 @@ func main() {
 	dbURL := os.Getenv("DB_URL")
 	platform := os.Getenv("PLATFORM")
 	jwt := os.Getenv("JWT_SECRET")
+	polka_api_key := os.Getenv("POLKA_KEY")
 	db, err := sql.Open("postgres", dbURL)
 	if err != nil {
 		fmt.Printf("error opening SQL db")
@@ -39,6 +41,7 @@ func main() {
 		db:             dbQueries,
 		platform:       platform,
 		jwt:            jwt,
+		polkApiKey:     polka_api_key,
 	}
 	mux := http.NewServeMux()
 	filehandler := http.StripPrefix("/app", http.FileServer(http.Dir(filepathRoot)))
@@ -55,6 +58,7 @@ func main() {
 	mux.HandleFunc("POST /api/revoke", apiCfg.revokeAccessToken)
 	mux.HandleFunc("PUT /api/users", apiCfg.UpdateEmailPassword)
 	mux.HandleFunc("DELETE /api/chirps/{chirpID}", apiCfg.DeleteChirp)
+	mux.HandleFunc("POST /api/polka/webhooks", apiCfg.UpdateChirpyRed)
 	srv := &http.Server{
 		Addr:    ":" + port,
 		Handler: mux,
@@ -71,6 +75,7 @@ type User struct {
 	Email        string    `json:"email"`
 	Token        string    `json:"token"`
 	RefreshToken string    `json:"refresh_token"`
+	IsChirpyRed  bool      `json:"is_chirpy_red"`
 }
 
 type Chirp struct {
