@@ -74,10 +74,37 @@ func getCleanedBody(body string, badWords map[string]struct{}) string {
 }
 
 func (cfg *apiConfig) getChirps(w http.ResponseWriter, r *http.Request) {
-	chirps, err := cfg.db.GetChirps(r.Context())
+
+	s := r.URL.Query().Get("author_id")
+	sort := r.URL.Query().Get("sort")
+	if sort == "" {
+		sort = "asc"
+	}
+	// s is a string that contains the value of the author_id query parameter
+	// if it exists, or an empty string if it doesn't
+	var chirps []database.Chirp
+	var err error
+
+	if s != "" {
+		uuid_user, errParse := uuid.Parse(s)
+		if errParse != nil {
+			respondWithError(w, http.StatusBadRequest, "Invalid user_id", errParse)
+			return
+		}
+		chirps, err = cfg.db.GetChirpsAuthor(r.Context(), uuid_user)
+	} else {
+		if sort == "asc" {
+			chirps, err = cfg.db.GetChirpsASC(r.Context())
+		} else {
+			chirps, err = cfg.db.GetChirpsDESC(r.Context())
+		}
+
+	}
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "Could not get chirps", err)
+		return
 	}
+
 	result := []Chirp{}
 	for _, chirp := range chirps {
 		chirpResponse := Chirp{
